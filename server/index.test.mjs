@@ -179,7 +179,10 @@ test('subscription validates the address and stores it', async () => {
   const bad = await post('/api/subscribe', { email: 'nope' })
   assert.equal(bad.status, 422)
 
-  const good = await post('/api/subscribe', { email: 'reader@example.com', interest: 'guides' })
+  const noConsent = await post('/api/subscribe', { email: 'reader@example.com' })
+  assert.equal(noConsent.status, 422)
+
+  const good = await post('/api/subscribe', { email: 'reader@example.com', interest: 'guides', consent: true })
   assert.equal(good.status, 201)
   const file = join(dataDir, 'subscriptions.jsonl')
   assert.match(readFileSync(file, 'utf8'), /reader@example\.com/)

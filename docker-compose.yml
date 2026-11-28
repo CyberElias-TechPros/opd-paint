@@ -17,6 +17,12 @@ services:
       # Leave these empty to disable the enquiry inbox entirely.
       OPD_ADMIN_USER: ${OPD_ADMIN_USER:-}
       OPD_ADMIN_PASSWORD: ${OPD_ADMIN_PASSWORD:-}
+      OPD_ADMIN_USERS: ${OPD_ADMIN_USERS:-}
+      OPD_ADMIN_TOTP_SECRET: ${OPD_ADMIN_TOTP_SECRET:-}
+      OPD_ADMIN_ALLOW_CIDR: ${OPD_ADMIN_ALLOW_CIDR:-}
+      OPD_SESSION_SECRET: ${OPD_SESSION_SECRET:-}
+      OPD_ADMIN_COOKIE_SECURE: ${OPD_ADMIN_COOKIE_SECURE:-1}
+      OPD_TRUST_PROXY: ${OPD_TRUST_PROXY:-0}
       # Notifications: an enquiry that nobody is told about is a lead lost
       # politely. Set at least one channel — see docs/operations.md.
       OPD_NOTIFY_WEBHOOK: ${OPD_NOTIFY_WEBHOOK:-}

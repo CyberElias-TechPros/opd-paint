@@ -216,6 +216,29 @@ export default function Home() {
 
       </section>
 
+      {/* A practical route through the project, from inspiration to purchase. */}
+      <section className="shell pt-8" aria-labelledby="journey-title">
+        <div className="rounded-sm border border-ink/12 bg-paper-2 p-5 sm:p-7">
+          <h2 id="journey-title" className="font-[var(--font-display)] text-2xl">Plan your painting project</h2>
+          <p className="mt-2 text-sm text-ink/70">Start wherever you are. Preview colours on your own photo, then estimate and get advice before buying.</p>
+          <ol className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { to: '/colours', title: '1. Find a colour', detail: 'Explore shades and palettes' },
+              { to: '/room-preview', title: '2. Try it on your wall', detail: 'Preview with a photo on your device' },
+              { to: '/calculator', title: '3. Estimate paint', detail: 'Measure your space and save an estimate' },
+              { to: '/quote', title: '4. Ask for a quote', detail: 'Get help with price and availability' },
+            ].map((step) => (
+              <li key={step.to}>
+                <Link to={step.to} className="block h-full rounded-sm border border-ink/12 p-4 hover:border-green focus-visible:outline-2 focus-visible:outline-green">
+                  <span className="font-bold">{step.title} <ArrowRight className="inline size-4" aria-hidden /></span>
+                  <span className="mt-1 block text-sm text-ink/70">{step.detail}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
       {/* ============================================================ RIBBON */}
       <section aria-label="Colour families" className="border-y border-ink/10 bg-paper-2/50 py-3">
         <div className="relative flex overflow-hidden">

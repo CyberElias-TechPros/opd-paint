@@ -572,3 +572,39 @@ Named so that nobody assumes it exists:
   nothing is sent to a third party until one is chosen.
 - **No log shipping.** `OPD_LOG_FORMAT=json` makes it possible; configuring a
   drain is a deployment decision.
+
+### Deployment and recovery limits
+
+Run **one service process per data volume**. The customer-record write and
+retention lock is in-process only; multiple replicas, external writers, or a
+manual restore while the service is running can still race. Stop the service
+before restoring or modifying its files. Operational log retention is not
+covered by that lock. For multiple writers use a transactional shared database,
+not a shared JSONL volume.
+
+Notifications currently retry only in the service process; they are not a
+persistent delivery queue. A restart or prolonged provider outage can prevent
+staff notification even though an enquiry was accepted. Until a durable outbox
+is deployed, assign an owner to check the inbox and privacy-request file and
+notification failures daily, and test backups and restores. Do not claim that an
+accepted request is guaranteed to have been announced.
+
+Compose exposes the TOTP, per-user, session, allowlist and proxy settings; see
+`.env.example`. Enrol a second factor for every account, set a strong session
+secret, keep the inbox behind a VPN or restrictive allowlist, and verify those
+controls on the deployed origin. Compose defaults to secure admin cookies, so
+use HTTPS; local HTTP-only testing requires an explicit override. Do not set
+proxy trust unless the number of trusted hops and their header handling are
+known.
+
+When Vercel serves the website, its function proxies `/api/*`, **not** `/admin`.
+The Android inbox currently uses the website origin for its `/admin` calls; it
+will not work on that topology without a separately designed, secured admin
+route/origin and an Android configuration change. Do not expose an unrestricted
+admin proxy merely to make the screen work.
+
+Newsletter exports and any future mailing provider must apply the latest
+case-insensitive suppression state before every send, including later opt-outs;
+a subscription log by itself is not a mailing list. Subscribe now requires
+explicit consent; integrate and test consent withdrawal with the actual sender
+before any campaign.

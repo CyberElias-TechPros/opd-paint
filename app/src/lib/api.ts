@@ -97,7 +97,7 @@ export async function submitQuote(payload: QuotePayload): Promise<QuoteResponse>
 }
 
 export async function subscribe(email: string, interest: string): Promise<{ email: string; resubscribed?: boolean }> {
-  const res = await post<{ email: string; resubscribed?: boolean }>('/api/subscribe', { email, interest })
+  const res = await post<{ email: string; resubscribed?: boolean }>('/api/subscribe', { email, interest, consent: true })
   return res.data
 }
 
@@ -225,8 +225,9 @@ const draftKey = (kind: string) => `opd.draft.${kind}`
 export function stashFailedSubmission(kind: string, body: unknown) {
   try {
     localStorage.setItem(draftKey(kind), JSON.stringify({ body, at: Date.now() }))
+    return true
   } catch {
-    /* quota or private mode — nothing else we can do */
+    return false
   }
 }
 
