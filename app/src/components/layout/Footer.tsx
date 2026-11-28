@@ -48,6 +48,7 @@ const COLUMNS = [
 export function Footer() {
   const { grantConsent, denyConsent, consent, toast } = useApp()
   const [email, setEmail] = useState('')
+  const [newsletterConsent, setNewsletterConsent] = useState(false)
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle')
   const [error, setError] = useState<string | null>(null)
   /**
@@ -71,6 +72,10 @@ export function Footer() {
       setError('Enter a valid email address, for example name@example.com.')
       return
     }
+    if (mode === 'join' && !newsletterConsent) {
+      setError('Please agree to receive Colour Notes before subscribing.')
+      return
+    }
     setState('sending')
     track('newsletter_submit', { source: 'footer', mode })
     try {
@@ -84,6 +89,7 @@ export function Footer() {
         return
       }
       await subscribe(email, 'colour-notes')
+      setNewsletterConsent(false)
       setState('done')
       setEmail('')
       toast('You’re on the list', { description: 'We only send when there is a new collection or a genuinely useful guide.' })
@@ -201,6 +207,12 @@ export function Footer() {
                 <ArrowRight className="size-4" aria-hidden />
               </button>
             </div>
+            {mode === 'join' && (
+              <label className="mt-3 flex items-start gap-2 text-[0.76rem] text-paper-2/80">
+                <input type="checkbox" checked={newsletterConsent} onChange={(event) => setNewsletterConsent(event.target.checked)} className="mt-1" />
+                <span>I agree to receive Colour Notes by email. I can unsubscribe at any time.</span>
+              </label>
+            )}
             {error ? (
               <p id="footer-email-error" className="mt-2 text-[0.76rem] font-semibold text-[#ff9b94]">
                 {error}

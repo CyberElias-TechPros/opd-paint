@@ -82,6 +82,17 @@ const PRIVACY_FILE = join(DATA_DIR, 'privacy-requests.jsonl')
  */
 const OPERATIONAL_LOGS = ['notifications.jsonl', 'errors.jsonl', 'admin-access.jsonl']
 const CUSTOMER_RECORDS = ['quotes.jsonl', 'privacy-requests.jsonl']
+// This service is designed for a single process per data volume. Serialize
+// customer writes and retention so a read/rename cannot discard a new record.
+let customerWrites = Promise.resolve()
+async function withCustomerWrites(action) {
+  const previous = customerWrites
+  let release
+  customerWrites = new Promise((resolve) => { release = resolve })
+  await previous
+  try { return await action() } finally { release() }
+}
+
 const PORT = Number(process.env.PORT ?? 8787)
 
 /**
@@ -660,7 +671,11 @@ export async function pruneRetention() {
     ...CUSTOMER_RECORDS.map((name) => [name, ENQUIRY_RETENTION_DAYS]),
   ]
   let dropped = 0
-  for (const [name, days] of entries) dropped += await pruneFile(name, days)
+  for (const [name, days] of entries) {
+    dropped += CUSTOMER_RECORDS.includes(name)
+      ? await withCustomerWrites(() => pruneFile(name, days))
+      : await pruneFile(name, days)
+  }
   return { dropped }
 }
 
@@ -1095,46 +1110,48 @@ async function handle(req, res) {
       .slice(0, 32)
     const dedupeKey = `dedupe:${fingerprint}`
 
-    if (DEDUPE_TTL_MS) {
-      const earlier = await limits.recall(dedupeKey, DEDUPE_TTL_MS)
-      if (earlier) {
-        let receipt = null
-        try {
-          receipt = JSON.parse(earlier)
-        } catch {
-          receipt = null
-        }
-        if (receipt && typeof receipt.reference === 'string') {
-          log.info('enquiry.duplicate_suppressed', { id, reference: receipt.reference })
-          // 201 with the original numbers, plus `duplicate` so the client can say
-          // "we already have your enquiry" rather than pretending it is new.
-          send(res, 201, { ok: true, data: { ...receipt, duplicate: true } })
-          return
+    await withCustomerWrites(async () => {
+      if (DEDUPE_TTL_MS) {
+        const earlier = await limits.recall(dedupeKey, DEDUPE_TTL_MS)
+        if (earlier) {
+          let receipt = null
+          try {
+            receipt = JSON.parse(earlier)
+          } catch {
+            receipt = null
+          }
+          if (receipt && typeof receipt.reference === 'string') {
+            log.info('enquiry.duplicate_suppressed', { id, reference: receipt.reference })
+            // 201 with the original numbers, plus `duplicate` so the client can say
+            // "we already have your enquiry" rather than pretending it is new.
+            send(res, 201, { ok: true, data: { ...receipt, duplicate: true } })
+            return
+          }
         }
       }
-    }
 
-    try {
-      await ensureData()
-      await appendFile(QUOTES_FILE, JSON.stringify(record) + '\n', 'utf8')
-      if (DEDUPE_TTL_MS) await limits.remember(dedupeKey, JSON.stringify(receipt), DEDUPE_TTL_MS)
+      try {
+        await ensureData()
+        await appendFile(QUOTES_FILE, JSON.stringify(record) + '\n', 'utf8')
+        if (DEDUPE_TTL_MS) await limits.remember(dedupeKey, JSON.stringify(receipt), DEDUPE_TTL_MS)
 
-      log.info('enquiry.received', {
-        id,
-        reference: record.reference,
-        projectType: record.projectType,
-        routedTo: routing.routedTo,
-      })
+        log.info('enquiry.received', {
+          id,
+          reference: record.reference,
+          projectType: record.projectType,
+          routedTo: routing.routedTo,
+        })
 
-      // Answer the visitor first. Delivery to a human happens afterwards, so a
-      // slow webhook can never make a submitted enquiry feel broken.
-      send(res, 201, { ok: true, data: receipt })
-      void notifyEnquiry(record, routing, { dataDir: DATA_DIR })
-      void notifyCustomer(record, routing, { dataDir: DATA_DIR })
-    } catch (error) {
-      log.error('enquiry.storage_failed', { id, ...describeError(error) })
-      send(res, 503, { ok: false, error: 'We could not save your enquiry. Please call 0902 642 4350.' })
-    }
+        // Answer the visitor first. Delivery to a human happens afterwards, so a
+        // slow webhook can never make a submitted enquiry feel broken.
+        send(res, 201, { ok: true, data: receipt })
+        void notifyEnquiry(record, routing, { dataDir: DATA_DIR })
+        void notifyCustomer(record, routing, { dataDir: DATA_DIR })
+      } catch (error) {
+        log.error('enquiry.storage_failed', { id, ...describeError(error) })
+        send(res, 503, { ok: false, error: 'We could not save your enquiry. Please call 0902 642 4350.' })
+      }
+    })
     return
   }
 
@@ -1159,22 +1176,29 @@ async function handle(req, res) {
       send(res, 422, { ok: false, error: 'Some details need attention.', fields: { email: 'Enter a valid email address.' } })
       return
     }
+    if (body.consent !== true) {
+      send(res, 422, { ok: false, error: 'Please agree to receive Colour Notes.', fields: { consent: 'Consent is required.' } })
+      return
+    }
     try {
       await ensureData()
       // An address that opted out is not quietly re-added. The form requires the
       // consent checkbox, so a submission arriving here is fresh consent — but it
       // is recorded as such, and the suppression entry retired beside it.
-      const wasSuppressed = await isSuppressed(email)
-      const at = new Date().toISOString()
-      await appendFile(
-        SUBS_FILE,
-        JSON.stringify({ email, interest: str(body.interest, 40), at, resubscribed: wasSuppressed }) + '\n',
-        'utf8',
-      )
-      if (wasSuppressed) {
-        await appendFile(UNSUBS_FILE, JSON.stringify({ email, at, retired: 'resubscribed' }) + '\n', 'utf8')
-        log.info('newsletter.resubscribed', { detail: 'a suppressed address subscribed again with fresh consent' })
-      }
+      const wasSuppressed = await withCustomerWrites(async () => {
+        const wasSuppressed = await isSuppressed(email)
+        const at = new Date().toISOString()
+        await appendFile(
+          SUBS_FILE,
+          JSON.stringify({ email, interest: str(body.interest, 40), at, consent: true, consentVersion: 'colour-notes-v1', resubscribed: wasSuppressed }) + '\n',
+          'utf8',
+        )
+        if (wasSuppressed) {
+          await appendFile(UNSUBS_FILE, JSON.stringify({ email, at, retired: 'resubscribed' }) + '\n', 'utf8')
+          log.info('newsletter.resubscribed', { detail: 'a suppressed address subscribed again with fresh consent' })
+        }
+        return wasSuppressed
+      })
       send(res, 201, { ok: true, data: { email, resubscribed: wasSuppressed } })
     } catch {
       send(res, 503, { ok: false, error: 'Subscription service unavailable.' })
@@ -1206,7 +1230,7 @@ async function handle(req, res) {
     }
     try {
       await ensureData()
-      await appendFile(
+      await withCustomerWrites(() => appendFile(
         UNSUBS_FILE,
         JSON.stringify({
           email,
@@ -1215,7 +1239,7 @@ async function handle(req, res) {
           reason: str(body.reason, 120) || null,
         }) + '\n',
         'utf8',
-      )
+      ))
       log.info('newsletter.unsubscribed', { source: str(body.source, 40) || 'footer' })
       // 201, not 204: the visitor gets a confirmation and the record is durable.
       send(res, 201, { ok: true, data: { email } })
@@ -1295,7 +1319,7 @@ async function handle(req, res) {
 
     try {
       await ensureData()
-      await appendFile(PRIVACY_FILE, JSON.stringify(record) + '\n', 'utf8')
+      await withCustomerWrites(() => appendFile(PRIVACY_FILE, JSON.stringify(record) + '\n', 'utf8'))
       log.info('privacy.request_received', { id, reference: record.reference, type, dueBy: record.dueBy })
       send(res, 201, { ok: true, data: { reference: record.reference, receivedAt: record.receivedAt, dueBy: record.dueBy } })
       void notifyPrivacyRequest(record, { dataDir: DATA_DIR })

@@ -329,7 +329,7 @@ test('an unsubscribe with no valid address is refused', async () => {
 })
 
 test('re-subscribing after an opt-out is recorded as fresh consent', async () => {
-  const res = await post('/api/subscribe', { email: 'ade@example.com', interest: 'colour-notes' })
+  const res = await post('/api/subscribe', { email: 'ade@example.com', interest: 'colour-notes', consent: true })
   assert.equal(res.status, 201)
   const body = await res.json()
   assert.equal(body.data.resubscribed, true, 'the response says this address had opted out')
@@ -344,7 +344,7 @@ test('re-subscribing after an opt-out is recorded as fresh consent', async () =>
 
 test('a second opt-out suppresses the address again', async () => {
   await post('/api/unsubscribe', { email: 'ade@example.com' })
-  const res = await post('/api/subscribe', { email: 'ade@example.com', interest: 'colour-notes' })
+  const res = await post('/api/subscribe', { email: 'ade@example.com', interest: 'colour-notes', consent: true })
   const body = await res.json()
   // The address opted out again after the retirement, so this is a fresh opt-in
   // to a suppressed address: recorded, and flagged as a re-subscription.
@@ -353,7 +353,7 @@ test('a second opt-out suppresses the address again', async () => {
 
 test('the suppression list is matched without regard to case', async () => {
   await post('/api/unsubscribe', { email: 'Case@Example.COM' })
-  const res = await post('/api/subscribe', { email: 'case@example.com', interest: 'colour-notes' })
+  const res = await post('/api/subscribe', { email: 'case@example.com', interest: 'colour-notes', consent: true })
   const body = await res.json()
   assert.equal(body.data.resubscribed, true, 'the same mailbox is recognised however it was typed')
 })

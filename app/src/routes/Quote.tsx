@@ -179,15 +179,15 @@ export default function Quote() {
         track('form_validation_error', { fields: Object.keys(error.fields).join(',') })
         return
       }
-      stashFailedSubmission('quote', payload)
+      const saved = stashFailedSubmission('quote', payload)
       setState('idle')
       setFailure(
         error instanceof Error && error.message
-          ? `${error.message} Your details are saved on this device, so nothing is lost.`
-          : 'We could not reach the server. Your details are saved on this device.',
+          ? `${error.message} ${saved ? 'Your details are saved on this device.' : 'Your details could not be saved on this device. Copy them before leaving this page.'}`
+          : saved ? 'We could not reach the server. Your details are saved on this device.' : 'We could not reach the server or save your details. Copy them before leaving this page.',
       )
       track('quote_failure', { projectType: payload.projectType })
-      toast('Submission failed', { tone: 'error', description: 'Your details are kept in this browser — try again or call us.' })
+      toast('Submission failed', { tone: 'error', description: saved ? 'Your details are kept in this browser — try again or call us.' : 'Copy your details before leaving, or call us.' })
     }
   }
 
